@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>💰 통합 가계부 & 자산 관리</title>
+  <!-- zlib 압축/해제 (기존 파이썬 암호화 DB 100% 호환) -->
+  <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+  <!-- 엑셀(.xlsx) 다운로드 및 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --income: #10b981;
+      --expense: #ef4444;
+      --info-bg: #eff6ff;
+      --info-border: #bfdbfe;
+      --info-text: #1e40af;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .hidden { display: none !important; }
+
+    /* 로그인 화면 */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px 24px;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+      text-align: center;
+    }
+    .login-card h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    .login-card p { margin: 0 0 20px; color: var(--muted); font-size: 0.9rem; }
+
+    /* 공통 UI */
+    .container { max-width: 1320px; margin: 0 auto; padding: 16px; }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .header-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand { font-size: 1.2rem; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+
+    select, input[type="text"], input[type="password"], input[type="date"], input[type="number"] {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      background: #fff;
+      color: var(--text);
+    }
+    select:focus, input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      transition: background 0.15s;
+    }
+    button:hover { background: #f8fafc; }
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    button.primary:hover { background: var(--primary-hover); }
+    button.danger {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #dc2626;
+    }
+    button.danger:hover { background: #fee2e2; }
+    button.sm { padding: 5px 9px; font-size: 0.82rem; }
+    button.full { width: 100%; }
+
+    /* 탭 */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin: 14px 0;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .tab-btn {
+      white-space: nowrap;
+      border-radius: 999px;
+      padding: 8px 16px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    /* 배너 & 카드 */
+    .banner {
+      background: var(--info-bg);
+      border: 1px solid var(--info-border);
+      color: var(--info-text);
+      padding: 11px 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h3 { margin: 0 0 12px; font-size: 1.02rem; }
+
+    /* 요약 그리드 */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .metric {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .metric-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    .metric-val { font-size: 1.2rem; font-weight: 800; }
+    .metric-val.inc { color: var(--income); }
+    .metric-val.exp { color: var(--expense); }
+
+    .method-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .pill {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+    }
+    .pill b { margin-left: 4px; }
+
+    /* PC 2단 레이아웃 */
+    .ledger-layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+
+    /* 테이블 */
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th { background: #f8fafc; color: var(--muted); font-weight: 700; font-size: 0.82rem; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .badge.지출 { background: #fee2e2; color: #b91c1c; }
+    .badge.수입 { background: #d1fae5; color: #047857; }
+    .badge.이체 { background: #e0e7ff; color: #3730a3; }
+
+    /* 모바일 거래 카드 */
+    .mobile-tx-list { display: none; }
+    .tx-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-left: 4px solid #3b82f6;
+      border-radius: 10px;
+      padding: 11px 12px;
+      margin-bottom: 8px;
+    }
+    .tx-card.수입 { border-left-color: var(--income); }
+    .tx-card.지출 { border-left-color: var(--expense); }
+    .tx-top { display: flex; justify-content: space-between; font-weight: 700; font-size: 0.96rem; gap: 8px; }
+    .tx-sub { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-top: 5px; }
+    .tx-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+
+    /* 필터 바 */
+    .filter-row {
+      display: grid;
+      grid-template-columns: 140px 150px 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    /* 모달 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 20px;
+      width: 100%;
+      max-width: 460px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal h3 { margin: 0 0 14px; }
+
+    /* 토스트 */
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    #toast.show { opacity: 1; }
+
+    .caption { font-size: 0.83rem; color: var(--muted); }
+    .error-text { color: var(--expense); font-size: 0.88rem; margin-top: 10px; }
+
+    @media (max-width: 860px) {
+      .ledger-layout { grid-template-columns: 1fr; }
+      .desktop-tx-table { display: none; }
+      .mobile-tx-list { display: block; }
+      .filter-row { grid-template-columns: 1fr 1fr; }
+      .filter-row .search-box { grid-column: 1 / -1; }
+      .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ==================== 1. 로그인 화면 ==================== -->
+<div id="loginView" class="login-wrap">
+  <div class="login-card">
+    <h1>🔒 프라이빗 가계부</h1>
+    <p>기존 암호화 DB와 연동됩니다.<br>비밀번호를 입력해 잠금을 해제하세요.</p>
+    <form id="loginForm">
+      <div class="field">
+        <input type="password" id="loginPassword" placeholder="비밀번호 입력" required autocomplete="current-password" />
+      </div>
+      <button type="submit" id="loginBtn" class="primary full">잠금 해제</button>
+    </form>
+    <div id="loginError" class="error-text"></div>
+  </div>
+</div>
+
+<!-- ==================== 2. 메인 앱 화면 ==================== -->
+<div id="appView" class="hidden">
+  <header>
+    <div class="header-inner">
+      <div class="brand">💰 통합 가계부</div>
+      <div class="header-actions">
+        <select id="monthSelect" style="width:auto; min-width:118px; font-weight:700;"></select>
+        <button id="refreshBtn" title="클라우드 다시 불러오기">🔄</button>
+        <button id="logoutBtn">🔒 잠그기</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- 상단 탭 -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="ledger">📑 가계부 · 잔액</button>
+      <button class="tab-btn" data-tab="fixed">📌 고정지출</button>
+      <button class="tab-btn" data-tab="ref">🗓️ 지출 레퍼런스</button>
+      <button class="tab-btn" data-tab="settings">⚙️ 설정 · 백업</button>
+    </div>
+
+    <!-- ===== 탭 1: 가계부 · 잔액 ===== -->
+    <section id="tab-ledger">
+      <div id="eventBanner" class="banner hidden"></div>
+
+      <!-- 수입/지출/순수지 + 계좌 잔액 -->
+      <div id="topMetrics" class="metrics-grid"></div>
+
+      <!-- 결제수단별 지출 & 항목별 요약 -->
+      <div class="card" style="padding:12px 14px;">
+        <div style="font-weight:700; font-size:0.9rem;">💳 <span id="methodTitleMonth"></span> 결제수단별 지출 합계</div>
+        <div id="methodPills" class="method-pills"></div>
+        <div id="catSummary" class="caption" style="margin-top:8px;"></div>
+      </div>
+
+      <!-- 입력 + 내역 -->
+      <div class="ledger-layout">
+        <!-- 빠른 입력 -->
+        <div class="card">
+          <h3>✍️ 내역 추가</h3>
+          <form id="txForm">
+            <div class="form-grid">
+              <div class="field">
+                <label>날짜</label>
+                <input type="date" id="txDate" required />
+              </div>
+              <div class="field">
+                <label>구분</label>
+                <select id="txType">
+                  <option value="지출">지출</option>
+                  <option value="수입">수입</option>
+                  <option value="이체">이체</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>금액 (원)</label>
+                <input type="text" id="txAmount" inputmode="numeric" placeholder="예: 50,000" required />
+              </div>
+              <div class="field">
+                <label>결제수단</label>
+                <select id="txMethod"></select>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>항목</label>
+                <select id="txCat"></select>
+              </div>
+              <div class="field">
+                <label>내역</label>
+                <input type="text" id="txDesc" placeholder="예: 점심 식사, 주유" />
+              </div>
+            </div>
+            <div class="field">
+              <label>비고 (선택)</label>
+              <input type="text" id="txMemo" placeholder="메모" />
+            </div>
+            <button type="submit" class="primary full">💾 저장하기</button>
+          </form>
+        </div>
+
+        <!-- 거래내역 목록 -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+            <h3 style="margin:0;">📋 <span id="txListTitle"></span></h3>
+            <input type="text" id="txSearch" placeholder="🔍 내역·비고 검색" style="width:180px; padding:6px 10px; font-size:0.85rem;" />
+          </div>
+          <!-- PC 표 -->
+          <div class="table-wrap desktop-tx-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>날짜</th>
+                  <th>구분</th>
+                  <th>항목</th>
+                  <th>내역</th>
+                  <th class="num">금액</th>
+                  <th>결제수단</th>
+                  <th>비고</th>
+                  <th>관리</th>
+                </tr>
+              </thead>
+              <tbody id="txTableBody"></tbody>
+            </table>
+          </div>
+          <!-- 모바일 카드 리스트 -->
+          <div id="txMobileList" class="mobile-tx-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 탭 2: 고정지출 ===== -->
+    <section id="tab-fixed" class="hidden">
+      <div class="metrics-grid">
+        <div class="metric">
+          <div class="metric-label">월 고정지출 전체 합계</div>
+          <div class="metric-val" id="fixedTotalVal">0원</div>
+        </div>
+      </div>
+      <div class="card" style="padding:12px 14px;">
+        <div style="font-weight:700; font-size:0.9rem;">💳 결제수단별 고정지출 합계</div>
+        <div id="fixedMethodPills" class="method-pills"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0;">📌 매월 고정지출 목록</h3>
+          <button class="primary sm" id="addFixedBtn">+ 항목 추가</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>항목</th>
+                <th class="num">금액</th>
+                <th>결제일</th>
+                <th>결제수단</th>
+                <th>비고</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="fixedTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 탭 3: 지출 레퍼런스 ===== -->
+    <section id="tab-ref" class="hidden">
+      <div class="metrics-grid">
+        <div class="metric">
+          <div class="metric-label" id="refAllLabel">연간 전체 예상 지출</div>
+          <div class="metric-val" id="refAllVal">0원</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label" id="refFilteredLabel">필터 결과 예상 지출</div>
+          <div class="metric-val" id="refFilteredVal">0원</div>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0;">🗓️ 연간 기념일 · 생일 · 특이사항</h3>
+          <button class="primary sm" id="addRefBtn">+ 일정 추가</button>
+        </div>
+        <div class="filter-row">
+          <select id="refMonthFilter"></select>
+          <select id="refCatFilter"></select>
+          <input type="text" id="refSearch" class="search-box" placeholder="🔍 내용 · 비고 검색 (예: 생일, 어버이날, 재산세)" />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>날짜</th>
+                <th>구분</th>
+                <th>내용</th>
+                <th class="num">예상금액</th>
+                <th>비고</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="refTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 탭 4: 설정 · 백업 ===== -->
+    <section id="tab-settings" class="hidden">
+      <div class="ledger-layout" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
+        <div class="card">
+          <h3>🏦 계좌 기초 잔액 설정</h3>
+          <div id="initBalancesWrap"></div>
+          <button id="saveInitBalBtn" class="primary full" style="margin-top:8px;">기초 잔액 저장</button>
+        </div>
+
+        <div class="card">
+          <h3>💳 은행 · 카드 목록 관리</h3>
+          <p class="caption">쉼표(,)로 구분해 입력하면 결제수단과 잔액 현황에 바로 반영됩니다.</p>
+          <div class="field">
+            <label>은행 계좌 목록</label>
+            <input type="text" id="cfgAccList" />
+          </div>
+          <div class="field">
+            <label>신용/체크카드 목록</label>
+            <input type="text" id="cfgCardList" />
+          </div>
+          <button id="saveListsBtn" class="primary full">은행 · 카드 목록 저장</button>
+        </div>
+
+        <div class="card">
+          <h3>💾 백업 및 복원</h3>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <button id="downloadEncBtn">📥 암호화 DB 백업 (.enc)</button>
+            <button id="downloadXlsxBtn">📊 엑셀 다운로드 (3개 시트 .xlsx)</button>
+            <hr style="border:none; border-top:1px solid var(--border); width:100%;" />
+            <div class="field" style="margin-bottom:4px;">
+              <label>📤 기존 DB 불러오기 (.enc 또는 .xlsx)</label>
+              <input type="file" id="restoreFileInput" accept=".enc,.xlsx" />
+            </div>
+            <button id="restoreBtn" class="danger full">☁️ 선택한 파일로 클라우드 덮어쓰기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ==================== 공용 편집 모달 ==================== -->
+<div id="modalBackdrop" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3 id="modalTitle">편집</h3>
+    <form id="modalForm">
+      <div id="modalFields"></div>
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button type="button" id="modalCancelBtn" class="full">취소</button>
+        <button type="submit" class="primary full">저장</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// =========================================================
+// 🔑 1. Supabase 연결 설정 (여기에 본인 값 2개만 붙여넣으세요)
+// =========================================================
+const SUPABASE_URL = "https://kiveepkalpiqfjbvprbt.supabase.co";   // 예: "https://xxxxx.supabase.co"
+const SUPABASE_KEY = "sb_publishable_5HvgWIAP_rw3Ftn2c0Z17g_5tgRsRkL";   // 예: "sb_publishable_..." 또는 "eyJhbG..."
+
+// =========================================================
+// 2. 상수 및 전역 상태
+// =========================================================
+const CATEGORIES = ["식비", "교통/주유", "생활/마트", "쇼핑", "의료/건강", "교육", "주거/통신", "경조사", "급여/부수입", "기타"];
+const EVENT_CATEGORIES = ["생일", "기념일", "명절/제사", "세금/보험", "여행/행사", "기타"];
+
+let currentPassword = "";
+let ledgerData = null;
+let selectedMonth = "";
+let currentTab = "ledger";
+let modalSubmitHandler = null;
+
+// =========================================================
+// 3. 유틸리티 (숫자 파싱, 콤마 포맷, 토스트)
+// =========================================================
+function parseWon(val) {
+  if (val === null || val === undefined) return 0;
+  const s = String(val).replace(/,/g, "").replace(/원/g, "").trim();
+  if (!s) return 0;
+  const n = Number(s);
+  return Number.isFinite(n) ? Math.trunc(n) : 0;
+}
+
+function fmtWon(n) {
+  return parseWon(n).toLocaleString("ko-KR");
+}
+
+function safeInt(val, def = 1) {
+  const s = String(val ?? "").replace(/[월일]/g, "").trim();
+  const n = Number(s);
+  return Number.isFinite(n) && s !== "" ? Math.trunc(n) : def;
+}
+
+function todayStr() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function attachCommaInput(inputEl, allowNegative = false) {
+  inputEl.addEventListener("input", () => {
+    const raw = inputEl.value.trim();
+    const isNeg = allowNegative && raw.startsWith("-");
+    const digits = raw.replace(/\D/g, "");
+    if (!digits) {
+      inputEl.value = isNeg ? "-" : "";
+    } else {
+      const num = isNeg ? -Number(digits) : Number(digits);
+      inputEl.value = num.toLocaleString("ko-KR");
+    }
+  });
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+}
+
+function escHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+// =========================================================
+// 4. 암호화 / 복호화 (기존 Python app.py와 100% 동일 알고리즘)
+// =========================================================
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 8192;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64.replace(/\s/g, ""));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function deriveKeys(password, salt) {
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000 },
+    baseKey,
+    512
+  );
+  const km = new Uint8Array(bits);
+  return { encKey: km.slice(0, 32), macKey: km.slice(32, 64) };
+}
+
+async function xorStream(data, key, nonce) {
+  const out = new Uint8Array(data.length);
+  const buf = new Uint8Array(key.length + nonce.length + 4);
+  buf.set(key, 0);
+  buf.set(nonce, key.length);
+  const view = new DataView(buf.buffer);
+  let counter = 0;
+  let idx = 0;
+  while (idx < data.length) {
+    view.setUint32(key.length + nonce.length, counter, false);
+    const block = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+    const len = Math.min(block.length, data.length - idx);
+    for (let i = 0; i < len; i++) out[idx + i] = data[idx + i] ^ block[i];
+    idx += len;
+    counter++;
+  }
+  return out;
+}
+
+async function hmacSha256(macKey, data) {
+  const key = await crypto.subtle.importKey("raw", macKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, data));
+}
+
+function equalBytes(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= (a[i] ^ b[i]);
+  return diff === 0;
+}
+
+async function encryptData(dataObj, password) {
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(dataObj));
+  const raw = pako.deflate(jsonBytes);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const nonce = crypto.getRandomValues(new Uint8Array(16));
+  const { encKey, macKey } = await deriveKeys(password, salt);
+  const cipher = await xorStream(raw, encKey, nonce);
+
+  const macInput = new Uint8Array(salt.length + nonce.length + cipher.length);
+  macInput.set(salt, 0);
+  macInput.set(nonce, 16);
+  macInput.set(cipher, 32);
+  const mac = await hmacSha256(macKey, macInput);
+
+  const blob = new Uint8Array(16 + 16 + 32 + cipher.length);
+  blob.set(salt, 0);
+  blob.set(nonce, 16);
+  blob.set(mac, 32);
+  blob.set(cipher, 64);
+  return bytesToBase64(blob);
+}
+
+async function decryptData(b64Str, password) {
+  const blob = base64ToBytes(b64Str);
+  if (blob.length < 64) throw new Error("암호화 데이터가 손상되었습니다.");
+  const salt = blob.slice(0, 16);
+  const nonce = blob.slice(16, 32);
+  const mac = blob.slice(32, 64);
+  const cipher = blob.slice(64);
+
+  const { encKey, macKey } = await deriveKeys(password, salt);
+  const macInput = new Uint8Array(salt.length + nonce.length + cipher.length);
+  macInput.set(salt, 0);
+  macInput.set(nonce, 16);
+  macInput.set(cipher, 32);
+  const expectedMac = await hmacSha256(macKey, macInput);
+
+  if (!equalBytes(mac, expectedMac)) {
+    throw new Error("비밀번호가 일치하지 않거나 데이터가 손상되었습니다.");
+  }
+  const raw = await xorStream(cipher, encKey, nonce);
+  const jsonStr = new TextDecoder().decode(pako.inflate(raw));
+  return JSON.parse(jsonStr);
+}
+
+// =========================================================
+// 5. Supabase REST API 연동
+// =========================================================
+function getDefaultData() {
+  return {
+    accounts: { "카카오뱅크": 0, "우리은행": 0 },
+    cards: ["현대카드", "삼성카드"],
+    transactions: [],
+    fixed_expenses: [{ "항목": "통신비", "금액": 0, "결제일": "25일", "결제수단": "현대카드", "비고": "" }],
+    special_events: [
+      { "월": 5, "일": 8, "구분": "기념일", "내용": "어버이날", "예상금액": 200000, "비고": "" },
+      { "월": 7, "일": 15, "구분": "세금/보험", "내용": "재산세(1기분)", "예상금액": 0, "비고": "" }
+    ],
+    _migrated_samsung_card: true
+  };
+}
+
+function getHeaders() {
+  return {
+    "apikey": SUPABASE_KEY,
+    "Authorization": `Bearer ${SUPABASE_KEY}`,
+    "Content-Type": "application/json",
+    "Prefer": "resolution=merge-duplicates"
+  };
+}
+
+async function loadFromSupabase(password) {
+  const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
+  const res = await fetch(`${baseUrl}/rest/v1/ledger_vault?id=eq.1&select=encrypted_data`, {
+    method: "GET",
+    headers: getHeaders()
+  });
+  if (!res.ok) throw new Error(`Supabase 조회 오류 (${res.status})`);
+  const rows = await res.json();
+  if (!rows || !rows.length || !rows[0].encrypted_data) {
+    return getDefaultData();
+  }
+  return await decryptData(rows[0].encrypted_data, password);
+}
+
+async function saveToSupabase() {
+  const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
+  const encStr = await encryptData(ledgerData, currentPassword);
+  const res = await fetch(`${baseUrl}/rest/v1/ledger_vault`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ id: 1, encrypted_data: encStr })
+  });
+  if (!res.ok) throw new Error(`Supabase 저장 오류 (${res.status})`);
+}
+
+// =========================================================
+// 6. 데이터 정규화 및 헬퍼
+// =========================================================
+function ensureDataShape(d) {
+  if (!d.accounts || typeof d.accounts !== "object") d.accounts = { "카카오뱅크": 0, "우리은행": 0 };
+  if (!Array.isArray(d.cards)) d.cards = ["현대카드", "삼성카드"];
+  if (!Array.isArray(d.transactions)) d.transactions = [];
+  if (!Array.isArray(d.fixed_expenses)) d.fixed_expenses = [];
+  if (!Array.isArray(d.special_events)) d.special_events = getDefaultData().special_events;
+  d.transactions.forEach(t => { t["금액"] = parseWon(t["금액"]); });
+  d.fixed_expenses.forEach(f => { f["금액"] = parseWon(f["금액"]); });
+  d.special_events.forEach(e => { e["예상금액"] = parseWon(e["예상금액"]); });
+  return d;
+}
+
+function getPaymentMethods() {
+  const set = new Set([...Object.keys(ledgerData.accounts), ...ledgerData.cards, "현금", "기타"]);
+  return Array.from(set);
+}
+
+function getMonthOptions() {
+  const curYm = todayStr().slice(0, 7);
+  const set = new Set([curYm]);
+  ledgerData.transactions.forEach(tx => {
+    const ym = String(tx["날짜"] || "").slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(ym)) set.add(ym);
+  });
+  return [...Array.from(set).sort().reverse(), "전체"];
+}
+
+// =========================================================
+// 7. 화면 렌더링
+// =========================================================
+function renderAll() {
+  renderMonthSelect();
+  renderInputSelects();
+  renderLedgerTab();
+  renderFixedTab();
+  renderRefTab();
+  renderSettingsTab();
+}
+
+function renderMonthSelect() {
+  const sel = document.getElementById("monthSelect");
+  const opts = getMonthOptions();
+  if (!selectedMonth || !opts.includes(selectedMonth)) selectedMonth = opts[0];
+  sel.innerHTML = opts.map(m => `<option value="${escHtml(m)}" ${m === selectedMonth ? "selected" : ""}>📅 ${escHtml(m)}</option>`).join("");
+}
+
+function renderInputSelects() {
+  const methods = getPaymentMethods();
+  const methodEl = document.getElementById("txMethod");
+  const prevMethod = methodEl.value;
+  methodEl.innerHTML = methods.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join("");
+  if (methods.includes(prevMethod)) methodEl.value = prevMethod;
+
+  const catEl = document.getElementById("txCat");
+  if (!catEl.options.length) {
+    catEl.innerHTML = CATEGORIES.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join("");
+  }
+}
+
+function renderLedgerTab() {
+  const allTx = ledgerData.transactions;
+  const filtered = selectedMonth === "전체"
+    ? allTx.map((tx, idx) => ({ tx, idx }))
+    : allTx.map((tx, idx) => ({ tx, idx })).filter(item => String(item.tx["날짜"] || "").startsWith(selectedMonth));
+
+  // 기념일 배너
+  const banner = document.getElementById("eventBanner");
+  if (selectedMonth !== "전체") {
+    const targetM = Number(selectedMonth.split("-")[1]);
+    const matchedEv = ledgerData.special_events
+      .filter(ev => safeInt(ev["월"], 0) === targetM)
+      .sort((a, b) => safeInt(a["일"], 99) - safeInt(b["일"], 99));
+    if (matchedEv.length) {
+      const estSum = matchedEv.reduce((s, x) => s + parseWon(x["예상금액"]), 0);
+      const itemsStr = matchedEv.map(x => {
+        const amt = parseWon(x["예상금액"]);
+        return `${safeInt(x["일"], 1)}일 [${escHtml(x["구분"] || "")}] ${escHtml(x["내용"] || "")}` + (amt > 0 ? ` (${fmtWon(amt)}원)` : "");
+      }).join(" / ");
+      const estLabel = estSum > 0 ? ` (예상 합계: ${fmtWon(estSum)}원)` : "";
+      banner.innerHTML = `🗓️ <b>${targetM}월 지출 레퍼런스 · 기념일${estLabel}:</b> ${itemsStr}`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  } else {
+    banner.classList.add("hidden");
+  }
+
+  // 수입 / 지출 / 순수지
+  let mInc = 0, mExp = 0;
+  const catMap = {};
+  const methodTotals = {};
+  getPaymentMethods().forEach(m => { methodTotals[m] = 0; });
+
+  filtered.forEach(({ tx }) => {
+    const amt = parseWon(tx["금액"]);
+    if (tx["구분"] === "수입") mInc += amt;
+    if (tx["구분"] === "지출") {
+      mExp += amt;
+      const cat = tx["항목"] || "기타";
+      catMap[cat] = (catMap[cat] || 0) + amt;
+      const mName = String(tx["결제수단"] || "").trim() || "미지정";
+      methodTotals[mName] = (methodTotals[mName] || 0) + amt;
+    }
+  });
+
+  // 계좌별 누적 잔액
+  const accCards = Object.entries(ledgerData.accounts).map(([accName, initBal]) => {
+    let bal = parseWon(initBal);
+    allTx.forEach(tx => {
+      if (tx["결제수단"] === accName) {
+        if (tx["구분"] === "수입") bal += parseWon(tx["금액"]);
+        else if (tx["구분"] === "지출") bal -= parseWon(tx["금액"]);
+      }
+    });
+    return `
+      <div class="metric">
+        <div class="metric-label">🏦 ${escHtml(accName)}</div>
+        <div class="metric-val">${fmtWon(bal)}원</div>
+      </div>`;
+  }).join("");
+
+  document.getElementById("topMetrics").innerHTML = `
+    <div class="metric">
+      <div class="metric-label">${escHtml(selectedMonth)} 수입</div>
+      <div class="metric-val inc">${fmtWon(mInc)}원</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">${escHtml(selectedMonth)} 지출</div>
+      <div class="metric-val exp">${fmtWon(mExp)}원</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">${escHtml(selectedMonth)} 순수지</div>
+      <div class="metric-val">${fmtWon(mInc - mExp)}원</div>
+    </div>
+    ${accCards}
+  `;
+
+  // 결제수단별 지출 합계
+  document.getElementById("methodTitleMonth").textContent = selectedMonth;
+  document.getElementById("methodPills").innerHTML = Object.entries(methodTotals)
+    .map(([k, v]) => `<div class="pill">${escHtml(k)} <b>${fmtWon(v)}원</b></div>`).join("");
+
+  // 항목별 요약
+  const catText = Object.entries(catMap)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `${k} ${fmtWon(v)}원`).join(" · ");
+  document.getElementById("catSummary").textContent = catText ? `📌 항목별 지출: ${catText}` : "";
+
+  // 검색 필터 적용
+  const q = document.getElementById("txSearch").value.trim().toLowerCase();
+  const visible = q
+    ? filtered.filter(({ tx }) =>
+        String(tx["내역"] || "").toLowerCase().includes(q) ||
+        String(tx["항목"] || "").toLowerCase().includes(q) ||
+        String(tx["결제수단"] || "").toLowerCase().includes(q) ||
+        String(tx["비고"] || "").toLowerCase().includes(q))
+    : filtered;
+
+  document.getElementById("txListTitle").textContent = `${selectedMonth} 거래내역 (${visible.length}건)`;
+
+  // PC 표
+  const tbody = document.getElementById("txTableBody");
+  if (!visible.length) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--muted); padding:24px;">기록된 내역이 없습니다.</td></tr>`;
+  } else {
+    tbody.innerHTML = visible.map(({ tx, idx }) => `
+      <tr>
+        <td>${escHtml(tx["날짜"])}</td>
+        <td><span class="badge ${escHtml(tx["구분"])}">${escHtml(tx["구분"])}</span></td>
+        <td>${escHtml(tx["항목"])}</td>
+        <td>${escHtml(tx["내역"])}</td>
+        <td class="num"><b>${fmtWon(tx["금액"])}원</b></td>
+        <td>${escHtml(tx["결제수단"])}</td>
+        <td class="caption">${escHtml(tx["비고"])}</td>
+        <td>
+          <button class="sm" onclick="openEditTx(${idx})">수정</button>
+          <button class="sm danger" onclick="deleteTx(${idx})">삭제</button>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  // 모바일 카드 리스트
+  const mobList = document.getElementById("txMobileList");
+  if (!visible.length) {
+    mobList.innerHTML = `<div class="caption" style="text-align:center; padding:20px;">기록된 내역이 없습니다.</div>`;
+  } else {
+    mobList.innerHTML = visible.map(({ tx, idx }) => {
+      const sign = tx["구분"] === "수입" ? "+" : (tx["구분"] === "지출" ? "-" : "");
+      return `
+        <div class="tx-card ${escHtml(tx["구분"])}">
+          <div class="tx-top">
+            <span>${escHtml(tx["내역"])}</span>
+            <span>${sign}${fmtWon(tx["금액"])}원</span>
+          </div>
+          <div class="tx-sub">
+            <span>${escHtml(tx["날짜"])} · ${escHtml(tx["항목"])}</span>
+            <span>${escHtml(tx["결제수단"])}</span>
+          </div>
+          ${tx["비고"] ? `<div class="caption" style="margin-top:4px;">${escHtml(tx["비고"])}</div>` : ""}
+          <div class="tx-actions">
+            <button class="sm" onclick="openEditTx(${idx})">수정</button>
+            <button class="sm danger" onclick="deleteTx(${idx})">삭제</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+}
+
+function renderFixedTab() {
+  const list = ledgerData.fixed_expenses;
+  let total = 0;
+  const methodTotals = {};
+  getPaymentMethods().forEach(m => { methodTotals[m] = 0; });
+
+  list.forEach(item => {
+    const amt = parseWon(item["금액"]);
+    total += amt;
+    const m = String(item["결제수단"] || "").trim() || "미지정";
+    methodTotals[m] = (methodTotals[m] || 0) + amt;
+  });
+
+  document.getElementById("fixedTotalVal").textContent = `${fmtWon(total)}원`;
+  document.getElementById("fixedMethodPills").innerHTML = Object.entries(methodTotals)
+    .map(([k, v]) => `<div class="pill">${escHtml(k)} <b>${fmtWon(v)}원</b></div>`).join("");
+
+  const tbody = document.getElementById("fixedTableBody");
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:20px;">등록된 고정지출이 없습니다.</td></tr>`;
+  } else {
+    tbody.innerHTML = list.map((item, idx) => `
+      <tr>
+        <td><b>${escHtml(item["항목"])}</b></td>
+        <td class="num">${fmtWon(item["금액"])}원</td>
+        <td>${escHtml(item["결제일"])}</td>
+        <td>${escHtml(item["결제수단"])}</td>
+        <td class="caption">${escHtml(item["비고"])}</td>
+        <td>
+          <button class="sm" onclick="openEditFixed(${idx})">수정</button>
+          <button class="sm danger" onclick="deleteFixed(${idx})">삭제</button>
+        </td>
+      </tr>
+    `).join("");
+  }
+}
+
+function renderRefTab() {
+  const list = ledgerData.special_events;
+
+  // 필터 옵션 초기화
+  const mSel = document.getElementById("refMonthFilter");
+  if (!mSel.options.length) {
+    mSel.innerHTML = `<option value="전체">📅 전체 월</option>` +
+      Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}월</option>`).join("");
+  }
+
+  const cSel = document.getElementById("refCatFilter");
+  const prevCat = cSel.value || "전체";
+  const allCats = Array.from(new Set([...EVENT_CATEGORIES, ...list.map(e => String(e["구분"] || "").trim()).filter(Boolean)]));
+  cSel.innerHTML = `<option value="전체">🏷️ 전체 구분</option>` +
+    allCats.map(c => `<option value="${escHtml(c)}" ${c === prevCat ? "selected" : ""}>${escHtml(c)}</option>`).join("");
+
+  const fMonth = mSel.value;
+  const fCat = cSel.value;
+  const q = document.getElementById("refSearch").value.trim().toLowerCase();
+
+  const indexed = list.map((ev, idx) => ({ ev, idx }));
+  const matched = indexed.filter(({ ev }) => {
+    if (fMonth !== "전체" && safeInt(ev["월"], 0) !== Number(fMonth)) return false;
+    if (fCat !== "전체" && String(ev["구분"] || "기타").trim() !== fCat) return false;
+    if (q) {
+      const hay = `${ev["구분"] || ""} ${ev["내용"] || ""} ${ev["비고"] || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const allSum = list.reduce((s, e) => s + parseWon(e["예상금액"]), 0);
+  const fltSum = matched.reduce((s, { ev }) => s + parseWon(ev["예상금액"]), 0);
+
+  document.getElementById("refAllLabel").textContent = `연간 전체 예상 지출 (${list.length}건)`;
+  document.getElementById("refAllVal").textContent = `${fmtWon(allSum)}원`;
+  document.getElementById("refFilteredLabel").textContent = `현재 필터 예상 지출 (${matched.length}건)`;
+  document.getElementById("refFilteredVal").textContent = `${fmtWon(fltSum)}원`;
+
+  const tbody = document.getElementById("refTableBody");
+  if (!matched.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:20px;">조건에 맞는 항목이 없습니다.</td></tr>`;
+  } else {
+    tbody.innerHTML = matched.map(({ ev, idx }) => `
+      <tr>
+        <td><b>${safeInt(ev["월"], 1)}월 ${safeInt(ev["일"], 1)}일</b></td>
+        <td>${escHtml(ev["구분"])}</td>
+        <td>${escHtml(ev["내용"])}</td>
+        <td class="num">${fmtWon(ev["예상금액"])}원</td>
+        <td class="caption">${escHtml(ev["비고"])}</td>
+        <td>
+          <button class="sm" onclick="openEditRef(${idx})">수정</button>
+          <button class="sm danger" onclick="deleteRef(${idx})">삭제</button>
+        </td>
+      </tr>
+    `).join("");
+  }
+}
+
+function renderSettingsTab() {
+  const wrap = document.getElementById("initBalancesWrap");
+  wrap.innerHTML = Object.entries(ledgerData.accounts).map(([accName, bal]) => `
+    <div class="field">
+      <label>${escHtml(accName)} 기초잔액 (원)</label>
+      <input type="text" class="init-bal-input" data-acc="${escHtml(accName)}" value="${fmtWon(bal)}" inputmode="text" />
+    </div>
+  `).join("");
+  wrap.querySelectorAll(".init-bal-input").forEach(el => attachCommaInput(el, true));
+
+  document.getElementById("cfgAccList").value = Object.keys(ledgerData.accounts).join(", ");
+  document.getElementById("cfgCardList").value = ledgerData.cards.join(", ");
+}
+
+// =========================================================
+// 8. CRUD 동작 (추가 / 수정 / 삭제)
+// =========================================================
+async function persistAndRender(msg) {
+  try {
+    await saveToSupabase();
+    renderAll();
+    if (msg) showToast(msg);
+  } catch (e) {
+    alert("클라우드 저장 실패: " + e.message);
+  }
+}
+
+// 모달 열기/닫기
+function openModal(title, fieldsHtml, onSubmit) {
+  document.getElementById("modalTitle").textContent = title;
+  document.getElementById("modalFields").innerHTML = fieldsHtml;
+  modalSubmitHandler = onSubmit;
+  document.getElementById("modalBackdrop").classList.remove("hidden");
+  document.querySelectorAll("#modalFields .comma-input").forEach(el => attachCommaInput(el, false));
+}
+function closeModal() {
+  document.getElementById("modalBackdrop").classList.add("hidden");
+  modalSubmitHandler = null;
+}
+
+// 거래내역 수정/삭제
+window.openEditTx = function(idx) {
+  const tx = ledgerData.transactions[idx];
+  const methods = getPaymentMethods();
+  const html = `
+    <div class="form-grid">
+      <div class="field"><label>날짜</label><input type="date" id="m_date" value="${escHtml(tx["날짜"])}" required /></div>
+      <div class="field"><label>구분</label>
+        <select id="m_type">${["지출", "수입", "이체"].map(t => `<option ${tx["구분"] === t ? "selected" : ""}>${t}</option>`).join("")}</select>
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="field"><label>금액 (원)</label><input type="text" id="m_amt" class="comma-input" value="${fmtWon(tx["금액"])}" required /></div>
+      <div class="field"><label>결제수단</label>
+        <select id="m_method">${methods.map(m => `<option ${tx["결제수단"] === m ? "selected" : ""}>${escHtml(m)}</option>`).join("")}</select>
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="field"><label>항목</label>
+        <select id="m_cat">${CATEGORIES.map(c => `<option ${tx["항목"] === c ? "selected" : ""}>${escHtml(c)}</option>`).join("")}</select>
+      </div>
+      <div class="field"><label>내역</label><input type="text" id="m_desc" value="${escHtml(tx["내역"])}" /></div>
+    </div>
+    <div class="field"><label>비고</label><input type="text" id="m_memo" value="${escHtml(tx["비고"])}" /></div>
+  `;
+  openModal("거래내역 수정", html, async () => {
+    const amt = parseWon(document.getElementById("m_amt").value);
+    if (amt <= 0) return alert("금액을 0원보다 크게 입력해 주세요.");
+    ledgerData.transactions[idx] = {
+      "날짜": document.getElementById("m_date").value,
+      "구분": document.getElementById("m_type").value,
+      "항목": document.getElementById("m_cat").value,
+      "내역": document.getElementById("m_desc").value.trim() || document.getElementById("m_cat").value,
+      "금액": amt,
+      "결제수단": document.getElementById("m_method").value,
+      "비고": document.getElementById("m_memo").value.trim()
+    };
+    ledgerData.transactions.sort((a, b) => String(b["날짜"]).localeCompare(String(a["날짜"])));
+    closeModal();
+    await persistAndRender("수정 내용이 저장되었습니다.");
+  });
+};
+
+window.deleteTx = async function(idx) {
+  const tx = ledgerData.transactions[idx];
+  if (!confirm(`'${tx["내역"]}' (${fmtWon(tx["금액"])}원) 내역을 삭제할까요?`)) return;
+  ledgerData.transactions.splice(idx, 1);
+  await persistAndRender("삭제되었습니다.");
+};
+
+// 고정지출 추가/수정/삭제
+window.openEditFixed = function(idx = null) {
+  const item = idx !== null ? ledgerData.fixed_expenses[idx] : { "항목": "", "금액": 0, "결제일": "25일", "결제수단": getPaymentMethods()[0], "비고": "" };
+  const methods = getPaymentMethods();
+  const html = `
+    <div class="field"><label>항목</label><input type="text" id="mf_name" value="${escHtml(item["항목"])}" required /></div>
+    <div class="form-grid">
+      <div class="field"><label>금액 (원)</label><input type="text" id="mf_amt" class="comma-input" value="${item["금액"] ? fmtWon(item["금액"]) : ""}" required /></div>
+      <div class="field"><label>결제일</label><input type="text" id="mf_day" value="${escHtml(item["결제일"])}" placeholder="예: 25일" /></div>
+    </div>
+    <div class="field"><label>결제수단</label>
+      <select id="mf_method">${methods.map(m => `<option ${item["결제수단"] === m ? "selected" : ""}>${escHtml(m)}</option>`).join("")}</select>
+    </div>
+    <div class="field"><label>비고</label><input type="text" id="mf_memo" value="${escHtml(item["비고"])}" /></div>
+  `;
+  openModal(idx !== null ? "고정지출 수정" : "고정지출 추가", html, async () => {
+    const rec = {
+      "항목": document.getElementById("mf_name").value.trim(),
+      "금액": parseWon(document.getElementById("mf_amt").value),
+      "결제일": document.getElementById("mf_day").value.trim(),
+      "결제수단": document.getElementById("mf_method").value,
+      "비고": document.getElementById("mf_memo").value.trim()
+    };
+    if (idx !== null) ledgerData.fixed_expenses[idx] = rec;
+    else ledgerData.fixed_expenses.push(rec);
+    closeModal();
+    await persistAndRender("고정지출이 저장되었습니다.");
+  });
+};
+
+window.deleteFixed = async function(idx) {
+  if (!confirm(`'${ledgerData.fixed_expenses[idx]["항목"]}' 항목을 삭제할까요?`)) return;
+  ledgerData.fixed_expenses.splice(idx, 1);
+  await persistAndRender("삭제되었습니다.");
+};
+
+// 지출 레퍼런스 추가/수정/삭제
+window.openEditRef = function(idx = null) {
+  const ev = idx !== null ? ledgerData.special_events[idx] : { "월": new Date().getMonth() + 1, "일": 1, "구분": "기념일", "내용": "", "예상금액": 0, "비고": "" };
+  const html = `
+    <div class="form-grid">
+      <div class="field"><label>월 (1~12)</label><input type="number" id="mr_m" min="1" max="12" value="${safeInt(ev["월"], 1)}" required /></div>
+      <div class="field"><label>일 (1~31)</label><input type="number" id="mr_d" min="1" max="31" value="${safeInt(ev["일"], 1)}" required /></div>
+    </div>
+    <div class="form-grid">
+      <div class="field"><label>구분</label>
+        <select id="mr_cat">${EVENT_CATEGORIES.map(c => `<option ${ev["구분"] === c ? "selected" : ""}>${escHtml(c)}</option>`).join("")}</select>
+      </div>
+      <div class="field"><label>예상금액 (원)</label><input type="text" id="mr_amt" class="comma-input" value="${ev["예상금액"] ? fmtWon(ev["예상금액"]) : ""}" /></div>
+    </div>
+    <div class="field"><label>내용</label><input type="text" id="mr_content" value="${escHtml(ev["내용"])}" required /></div>
+    <div class="field"><label>비고</label><input type="text" id="mr_memo" value="${escHtml(ev["비고"])}" /></div>
+  `;
+  openModal(idx !== null ? "지출 레퍼런스 수정" : "지출 레퍼런스 추가", html, async () => {
+    const rec = {
+      "월": Math.max(1, Math.min(12, safeInt(document.getElementById("mr_m").value, 1))),
+      "일": Math.max(1, Math.min(31, safeInt(document.getElementById("mr_d").value, 1))),
+      "구분": document.getElementById("mr_cat").value,
+      "내용": document.getElementById("mr_content").value.trim(),
+      "예상금액": parseWon(document.getElementById("mr_amt").value),
+      "비고": document.getElementById("mr_memo").value.trim()
+    };
+    if (idx !== null) ledgerData.special_events[idx] = rec;
+    else ledgerData.special_events.push(rec);
+    ledgerData.special_events.sort((a, b) => (safeInt(a["월"]) - safeInt(b["월"])) || (safeInt(a["일"]) - safeInt(b["일"])));
+    closeModal();
+    await persistAndRender("지출 레퍼런스가 저장되었습니다.");
+  });
+};
+
+window.deleteRef = async function(idx) {
+  if (!confirm(`'${ledgerData.special_events[idx]["내용"]}' 일정을 삭제할까요?`)) return;
+  ledgerData.special_events.splice(idx, 1);
+  await persistAndRender("삭제되었습니다.");
+};
+
+// =========================================================
+// 9. 이벤트 바인딩
+// =========================================================
+document.getElementById("txDate").value = todayStr();
+attachCommaInput(document.getElementById("txAmount"), false);
+
+// 로그인
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById("loginError");
+  const btn = document.getElementById("loginBtn");
+  errEl.textContent = "";
+
+  if (!SUPABASE_URL.startsWith("http")) {
+    errEl.textContent = "코드 상단의 SUPABASE_URL과 SUPABASE_KEY를 먼저 입력해 주세요.";
+    return;
+  }
+  if (!window.crypto || !crypto.subtle) {
+    errEl.textContent = "보안 암호화 기능은 HTTPS 주소(GitHub Pages) 또는 localhost에서만 작동합니다.";
+    return;
+  }
+
+  const pw = document.getElementById("loginPassword").value;
+  btn.disabled = true;
+  btn.textContent = "불러오는 중...";
+  try {
+    const loaded = await loadFromSupabase(pw);
+    currentPassword = pw;
+    ledgerData = ensureDataShape(loaded);
+    document.getElementById("loginView").classList.add("hidden");
+    document.getElementById("appView").classList.remove("hidden");
+    document.getElementById("loginPassword").value = "";
+    renderAll();
+  } catch (err) {
+    errEl.textContent = err.message || "로그인에 실패했습니다.";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "잠금 해제";
+  }
+});
+
+// 로그아웃 / 새로고침 / 월 변경
+document.getElementById("logoutBtn").addEventListener("click", () => {
+  currentPassword = "";
+  ledgerData = null;
+  document.getElementById("appView").classList.add("hidden");
+  document.getElementById("loginView").classList.remove("hidden");
+});
+
+document.getElementById("refreshBtn").addEventListener("click", async () => {
+  try {
+    ledgerData = ensureDataShape(await loadFromSupabase(currentPassword));
+    renderAll();
+    showToast("최신 데이터를 불러왔습니다.");
+  } catch (e) {
+    alert("새로고침 실패: " + e.message);
+  }
+});
+
+document.getElementById("monthSelect").addEventListener("change", (e) => {
+  selectedMonth = e.target.value;
+  renderLedgerTab();
+});
+
+// 탭 전환
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    currentTab = btn.dataset.tab;
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+    ["ledger", "fixed", "ref", "settings"].forEach(t => {
+      document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== currentTab);
+    });
+  });
+});
+
+// 빠른 입력 저장
+document.getElementById("txForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const amt = parseWon(document.getElementById("txAmount").value);
+  if (amt <= 0) return alert("금액을 0원보다 크게 입력해 주세요.");
+  const newTx = {
+    "날짜": document.getElementById("txDate").value || todayStr(),
+    "구분": document.getElementById("txType").value,
+    "항목": document.getElementById("txCat").value,
+    "내역": document.getElementById("txDesc").value.trim() || document.getElementById("txCat").value,
+    "금액": amt,
+    "결제수단": document.getElementById("txMethod").value,
+    "비고": document.getElementById("txMemo").value.trim()
+  };
+  ledgerData.transactions.unshift(newTx);
+  ledgerData.transactions.sort((a, b) => String(b["날짜"]).localeCompare(String(a["날짜"])));
+  document.getElementById("txAmount").value = "";
+  document.getElementById("txDesc").value = "";
+  document.getElementById("txMemo").value = "";
+  await persistAndRender(`저장 완료! (${newTx["내역"]} ${fmtWon(amt)}원)`);
+});
+
+// 검색 및 필터
+document.getElementById("txSearch").addEventListener("input", renderLedgerTab);
+document.getElementById("refMonthFilter").addEventListener("change", renderRefTab);
+document.getElementById("refCatFilter").addEventListener("change", renderRefTab);
+document.getElementById("refSearch").addEventListener("input", renderRefTab);
+
+// 추가 버튼 & 모달
+document.getElementById("addFixedBtn").addEventListener("click", () => openEditFixed(null));
+document.getElementById("addRefBtn").addEventListener("click", () => openEditRef(null));
+document.getElementById("modalCancelBtn").addEventListener("click", closeModal);
+document.getElementById("modalForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (modalSubmitHandler) await modalSubmitHandler();
+});
+
+// 설정 저장
+document.getElementById("saveInitBalBtn").addEventListener("click", async () => {
+  document.querySelectorAll(".init-bal-input").forEach(el => {
+    ledgerData.accounts[el.dataset.acc] = parseWon(el.value);
+  });
+  await persistAndRender("기초 잔액이 저장되었습니다.");
+});
+
+document.getElementById("saveListsBtn").addEventListener("click", async () => {
+  const newAccs = Array.from(new Set(document.getElementById("cfgAccList").value.split(",").map(s => s.trim()).filter(Boolean)));
+  const newCards = Array.from(new Set(document.getElementById("cfgCardList").value.split(",").map(s => s.trim()).filter(Boolean)));
+  if (!newAccs.length) return alert("은행 계좌는 최소 1개 이상 입력해 주세요.");
+  const updated = {};
+  newAccs.forEach(name => { updated[name] = parseWon(ledgerData.accounts[name] || 0); });
+  ledgerData.accounts = updated;
+  ledgerData.cards = newCards;
+  await persistAndRender("은행 · 카드 목록이 저장되었습니다.");
+});
+
+// 암호화 DB (.enc) 백업 다운로드
+document.getElementById("downloadEncBtn").addEventListener("click", async () => {
+  const encStr = await encryptData(ledgerData, currentPassword);
+  const blob = new Blob([encStr], { type: "application/octet-stream" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `통합가계부_DB_${todayStr()}.enc`;
+  a.click();
+});
+
+// 엑셀 (.xlsx) 3개 시트 다운로드
+document.getElementById("downloadXlsxBtn").addEventListener("click", () => {
+  const wb = XLSX.utils.book_new();
+  const wsTx = XLSX.utils.json_to_sheet(ledgerData.transactions.length ? ledgerData.transactions : [{ "날짜": "", "구분": "", "항목": "", "내역": "", "금액": 0, "결제수단": "", "비고": "" }]);
+  const wsFix = XLSX.utils.json_to_sheet(ledgerData.fixed_expenses.length ? ledgerData.fixed_expenses : [{ "항목": "", "금액": 0, "결제일": "", "결제수단": "", "비고": "" }]);
+  const wsRef = XLSX.utils.json_to_sheet(ledgerData.special_events.length ? ledgerData.special_events : [{ "월": 1, "일": 1, "구분": "", "내용": "", "예상금액": 0, "비고": "" }]);
+  XLSX.utils.book_append_sheet(wb, wsTx, "거래내역");
+  XLSX.utils.book_append_sheet(wb, wsFix, "고정지출");
+  XLSX.utils.book_append_sheet(wb, wsRef, "지출레퍼런스");
+  XLSX.writeFile(wb, `가계부_통합_${todayStr()}.xlsx`);
+});
+
+// 파일 불러오기 (.enc / .xlsx)
+document.getElementById("restoreBtn").addEventListener("click", async () => {
+  const file = document.getElementById("restoreFileInput").files[0];
+  if (!file) return alert("불러올 파일을 먼저 선택해 주세요.");
+  if (!confirm("선택한 파일 내용으로 클라우드 DB를 덮어쓸까요?")) return;
+  try {
+    if (file.name.endsWith(".enc")) {
+      const text = await file.text();
+      ledgerData = ensureDataShape(await decryptData(text, currentPassword));
+    } else {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const txSheet = wb.Sheets["거래내역"] || wb.Sheets[wb.SheetNames[0]];
+      if (txSheet) {
+        ledgerData.transactions = XLSX.utils.sheet_to_json(txSheet, { defval: "" }).map(r => ({
+          ...r, "날짜": String(r["날짜"] || ""), "금액": parseWon(r["금액"])
+        }));
+      }
+      if (wb.Sheets["고정지출"]) {
+        ledgerData.fixed_expenses = XLSX.utils.sheet_to_json(wb.Sheets["고정지출"], { defval: "" }).map(r => ({
+          ...r, "금액": parseWon(r["금액"])
+        }));
+      }
+      if (wb.Sheets["지출레퍼런스"]) {
+        ledgerData.special_events = XLSX.utils.sheet_to_json(wb.Sheets["지출레퍼런스"], { defval: "" }).map(r => ({
+          ...r, "예상금액": parseWon(r["예상금액"])
+        }));
+      }
+    }
+    await persistAndRender("복원 및 클라우드 저장 완료!");
+  } catch (e) {
+    alert("불러오기 실패: " + e.message);
+  }
+});
+</script>
+</body>
+</html>
