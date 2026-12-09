@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2563eb" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>💰 통합 가계부 & 자산 관리</title>
-<link rel="icon" type="image/png" href="icon.png" />
-<link rel="apple-touch-icon" href="icon.png" />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
   <!-- zlib 압축/해제 (기존 파이썬 암호화 DB 100% 호환) -->
   <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
   <!-- 엑셀(.xlsx) 다운로드 및 불러오기 -->
@@ -235,6 +235,9 @@
     .badge.지출 { background: #fee2e2; color: #b91c1c; }
     .badge.수입 { background: #d1fae5; color: #047857; }
     .badge.이체 { background: #e0e7ff; color: #3730a3; }
+    .badge.정기예금 { background: #dbeafe; color: #1d4ed8; }
+    .badge.적금 { background: #d1fae5; color: #047857; }
+    .badge.청약\/기타 { background: #f3e8ff; color: #7e22ce; }
 
     /* 모바일 거래 카드 */
     .mobile-tx-list { display: none; }
@@ -347,6 +350,7 @@
     <!-- 상단 탭 -->
     <div class="tabs">
       <button class="tab-btn active" data-tab="ledger">📑 가계부 · 잔액</button>
+      <button class="tab-btn" data-tab="assets">🏦 예·적금 · 대출</button>
       <button class="tab-btn" data-tab="fixed">📌 고정지출</button>
       <button class="tab-btn" data-tab="ref">🗓️ 지출 레퍼런스</button>
       <button class="tab-btn" data-tab="settings">⚙️ 설정 · 백업</button>
@@ -444,7 +448,80 @@
       </div>
     </section>
 
-    <!-- ===== 탭 2: 고정지출 ===== -->
+    <!-- ===== 탭 2: 예·적금 · 대출 ===== -->
+    <section id="tab-assets" class="hidden">
+      <div class="metrics-grid">
+        <div class="metric">
+          <div class="metric-label" id="savTotalLabel">💰 총 예·적금 잔액</div>
+          <div class="metric-val inc" id="savTotalVal">0원</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">📅 월 적금 납입액</div>
+          <div class="metric-val" id="savMonthlyVal">0원</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label" id="loanTotalLabel">💳 총 대출 잔액</div>
+          <div class="metric-val exp" id="loanTotalVal">0원</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">📊 예·적금 - 대출 (순자산)</div>
+          <div class="metric-val" id="netAssetVal">0원</div>
+        </div>
+      </div>
+
+      <!-- 정기예금 · 적금 -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0;">🏦 정기예금 · 적금 현황</h3>
+          <button class="primary sm" id="addSavingBtn">+ 예·적금 추가</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>구분</th>
+                <th>금융사</th>
+                <th>상품명</th>
+                <th class="num">현재잔액</th>
+                <th class="num">월납입액</th>
+                <th>금리</th>
+                <th>만기일</th>
+                <th>비고</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="savingsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 대출 현황 -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0;">💳 대출 현황</h3>
+          <button class="primary sm" id="addLoanBtn">+ 대출 추가</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>금융사</th>
+                <th>대출명</th>
+                <th class="num">대출잔액</th>
+                <th class="num">한도금액</th>
+                <th>금리</th>
+                <th>만기일</th>
+                <th>비고</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="loansTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 탭 3: 고정지출 ===== -->
     <section id="tab-fixed" class="hidden">
       <div class="metrics-grid">
         <div class="metric">
@@ -479,7 +556,7 @@
       </div>
     </section>
 
-    <!-- ===== 탭 3: 지출 레퍼런스 ===== -->
+    <!-- ===== 탭 4: 지출 레퍼런스 ===== -->
     <section id="tab-ref" class="hidden">
       <div class="metrics-grid">
         <div class="metric">
@@ -519,7 +596,7 @@
       </div>
     </section>
 
-    <!-- ===== 탭 4: 설정 · 백업 ===== -->
+    <!-- ===== 탭 5: 설정 · 백업 ===== -->
     <section id="tab-settings" class="hidden">
       <div class="ledger-layout" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
         <div class="card">
@@ -546,7 +623,7 @@
           <h3>💾 백업 및 복원</h3>
           <div style="display:flex; flex-direction:column; gap:10px;">
             <button id="downloadEncBtn">📥 암호화 DB 백업 (.enc)</button>
-            <button id="downloadXlsxBtn">📊 엑셀 다운로드 (3개 시트 .xlsx)</button>
+            <button id="downloadXlsxBtn">📊 엑셀 다운로드 (5개 시트 .xlsx)</button>
             <hr style="border:none; border-top:1px solid var(--border); width:100%;" />
             <div class="field" style="margin-bottom:4px;">
               <label>📤 기존 DB 불러오기 (.enc 또는 .xlsx)</label>
@@ -578,16 +655,17 @@
 
 <script>
 // =========================================================
-// 🔑 1. Supabase 연결 설정 (여기에 본인 값 2개만 붙여넣으세요)
+// 🔑 1. Supabase 연결 설정 (기존에 쓰시던 값 2개만 붙여넣으세요)
 // =========================================================
-const SUPABASE_URL = "https://kiveepkalpiqfjbvprbt.supabase.co";   // 예: "https://xxxxx.supabase.co"
-const SUPABASE_KEY = "sb_publishable_5HvgWIAP_rw3Ftn2c0Z17g_5tgRsRkL";   // 예: "sb_publishable_..." 또는 "eyJhbG..."
+const SUPABASE_URL = "https://kiveepkalpiqfjbvprbt.supabase.co"
+const SUPABASE_KEY = "sb_publishable_5HvgWIAP_rw3Ftn2c0Z17g_5tgRsRkL";   // Publishable 또는 anon 키
 
 // =========================================================
 // 2. 상수 및 전역 상태
 // =========================================================
 const CATEGORIES = ["식비", "교통/주유", "생활/마트", "쇼핑", "의료/건강", "교육", "주거/통신", "경조사", "급여/부수입", "기타"];
 const EVENT_CATEGORIES = ["생일", "기념일", "명절/제사", "세금/보험", "여행/행사", "기타"];
+const SAVING_TYPES = ["정기예금", "적금", "청약/기타"];
 
 let currentPassword = "";
 let ledgerData = null;
@@ -770,6 +848,8 @@ function getDefaultData() {
       { "월": 5, "일": 8, "구분": "기념일", "내용": "어버이날", "예상금액": 200000, "비고": "" },
       { "월": 7, "일": 15, "구분": "세금/보험", "내용": "재산세(1기분)", "예상금액": 0, "비고": "" }
     ],
+    savings: [],
+    loans: [],
     _migrated_samsung_card: true
   };
 }
@@ -817,9 +897,19 @@ function ensureDataShape(d) {
   if (!Array.isArray(d.transactions)) d.transactions = [];
   if (!Array.isArray(d.fixed_expenses)) d.fixed_expenses = [];
   if (!Array.isArray(d.special_events)) d.special_events = getDefaultData().special_events;
+  if (!Array.isArray(d.savings)) d.savings = [];
+  if (!Array.isArray(d.loans)) d.loans = [];
   d.transactions.forEach(t => { t["금액"] = parseWon(t["금액"]); });
   d.fixed_expenses.forEach(f => { f["금액"] = parseWon(f["금액"]); });
   d.special_events.forEach(e => { e["예상금액"] = parseWon(e["예상금액"]); });
+  d.savings.forEach(s => {
+    s["현재잔액"] = parseWon(s["현재잔액"]);
+    s["월납입액"] = parseWon(s["월납입액"]);
+  });
+  d.loans.forEach(l => {
+    l["대출잔액"] = parseWon(l["대출잔액"]);
+    l["한도금액"] = parseWon(l["한도금액"]);
+  });
   return d;
 }
 
@@ -845,6 +935,7 @@ function renderAll() {
   renderMonthSelect();
   renderInputSelects();
   renderLedgerTab();
+  renderAssetsTab();
   renderFixedTab();
   renderRefTab();
   renderSettingsTab();
@@ -1022,6 +1113,69 @@ function renderLedgerTab() {
   }
 }
 
+function renderAssetsTab() {
+  const savs = ledgerData.savings;
+  const loans = ledgerData.loans;
+
+  const totalSav = savs.reduce((s, x) => s + parseWon(x["현재잔액"]), 0);
+  const monthlySav = savs.reduce((s, x) => s + parseWon(x["월납입액"]), 0);
+  const totalLoan = loans.reduce((s, x) => s + parseWon(x["대출잔액"]), 0);
+  const netAsset = totalSav - totalLoan;
+
+  document.getElementById("savTotalLabel").textContent = `💰 총 예·적금 잔액 (${savs.length}건)`;
+  document.getElementById("savTotalVal").textContent = `${fmtWon(totalSav)}원`;
+  document.getElementById("savMonthlyVal").textContent = `${fmtWon(monthlySav)}원`;
+  document.getElementById("loanTotalLabel").textContent = `💳 총 대출 잔액 (${loans.length}건)`;
+  document.getElementById("loanTotalVal").textContent = `${fmtWon(totalLoan)}원`;
+
+  const netEl = document.getElementById("netAssetVal");
+  netEl.textContent = `${fmtWon(netAsset)}원`;
+  netEl.className = "metric-val " + (netAsset > 0 ? "inc" : (netAsset < 0 ? "exp" : ""));
+
+  const sBody = document.getElementById("savingsTableBody");
+  if (!savs.length) {
+    sBody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:var(--muted); padding:20px;">등록된 정기예금·적금이 없습니다.</td></tr>`;
+  } else {
+    sBody.innerHTML = savs.map((item, idx) => `
+      <tr>
+        <td><span class="badge ${escHtml(item["구분"])}">${escHtml(item["구분"])}</span></td>
+        <td>${escHtml(item["금융사"])}</td>
+        <td><b>${escHtml(item["상품명"])}</b></td>
+        <td class="num"><b>${fmtWon(item["현재잔액"])}원</b></td>
+        <td class="num">${parseWon(item["월납입액"]) > 0 ? fmtWon(item["월납입액"]) + "원" : "-"}</td>
+        <td>${escHtml(item["금리"])}</td>
+        <td>${escHtml(item["만기일"])}</td>
+        <td class="caption">${escHtml(item["비고"])}</td>
+        <td>
+          <button class="sm" onclick="openEditSaving(${idx})">수정</button>
+          <button class="sm danger" onclick="deleteSaving(${idx})">삭제</button>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  const lBody = document.getElementById("loansTableBody");
+  if (!loans.length) {
+    lBody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--muted); padding:20px;">등록된 대출 내역이 없습니다.</td></tr>`;
+  } else {
+    lBody.innerHTML = loans.map((item, idx) => `
+      <tr>
+        <td>${escHtml(item["금융사"])}</td>
+        <td><b>${escHtml(item["대출명"])}</b></td>
+        <td class="num" style="color:var(--expense);"><b>${fmtWon(item["대출잔액"])}원</b></td>
+        <td class="num">${parseWon(item["한도금액"]) > 0 ? fmtWon(item["한도금액"]) + "원" : "-"}</td>
+        <td>${escHtml(item["금리"])}</td>
+        <td>${escHtml(item["만기일"])}</td>
+        <td class="caption">${escHtml(item["비고"])}</td>
+        <td>
+          <button class="sm" onclick="openEditLoan(${idx})">수정</button>
+          <button class="sm danger" onclick="deleteLoan(${idx})">삭제</button>
+        </td>
+      </tr>
+    `).join("");
+  }
+}
+
 function renderFixedTab() {
   const list = ledgerData.fixed_expenses;
   let total = 0;
@@ -1062,7 +1216,6 @@ function renderFixedTab() {
 function renderRefTab() {
   const list = ledgerData.special_events;
 
-  // 필터 옵션 초기화
   const mSel = document.getElementById("refMonthFilter");
   if (!mSel.options.length) {
     mSel.innerHTML = `<option value="전체">📅 전체 월</option>` +
@@ -1145,7 +1298,6 @@ async function persistAndRender(msg) {
   }
 }
 
-// 모달 열기/닫기
 function openModal(title, fieldsHtml, onSubmit) {
   document.getElementById("modalTitle").textContent = title;
   document.getElementById("modalFields").innerHTML = fieldsHtml;
@@ -1205,6 +1357,96 @@ window.deleteTx = async function(idx) {
   const tx = ledgerData.transactions[idx];
   if (!confirm(`'${tx["내역"]}' (${fmtWon(tx["금액"])}원) 내역을 삭제할까요?`)) return;
   ledgerData.transactions.splice(idx, 1);
+  await persistAndRender("삭제되었습니다.");
+};
+
+// 예·적금 추가/수정/삭제
+window.openEditSaving = function(idx = null) {
+  const item = idx !== null ? ledgerData.savings[idx] : {
+    "구분": "적금", "금융사": "", "상품명": "", "현재잔액": 0, "월납입액": 0, "금리": "", "만기일": "", "비고": ""
+  };
+  const html = `
+    <div class="form-grid">
+      <div class="field"><label>구분</label>
+        <select id="ms_type">${SAVING_TYPES.map(t => `<option ${item["구분"] === t ? "selected" : ""}>${t}</option>`).join("")}</select>
+      </div>
+      <div class="field"><label>금융사</label><input type="text" id="ms_bank" value="${escHtml(item["금융사"])}" placeholder="예: 카카오뱅크, 우리은행" required /></div>
+    </div>
+    <div class="field"><label>상품명</label><input type="text" id="ms_name" value="${escHtml(item["상품명"])}" placeholder="예: 자유적금, 정기예금" required /></div>
+    <div class="form-grid">
+      <div class="field"><label>현재잔액 (원)</label><input type="text" id="ms_bal" class="comma-input" inputmode="numeric" value="${item["현재잔액"] ? fmtWon(item["현재잔액"]) : ""}" placeholder="예: 10,000,000" required /></div>
+      <div class="field"><label>월납입액 (적금 시)</label><input type="text" id="ms_monthly" class="comma-input" inputmode="numeric" value="${item["월납입액"] ? fmtWon(item["월납입액"]) : ""}" placeholder="예: 500,000" /></div>
+    </div>
+    <div class="form-grid">
+      <div class="field"><label>금리</label><input type="text" id="ms_rate" value="${escHtml(item["금리"])}" placeholder="예: 3.5%" /></div>
+      <div class="field"><label>만기일</label><input type="date" id="ms_mat" value="${escHtml(item["만기일"])}" /></div>
+    </div>
+    <div class="field"><label>비고</label><input type="text" id="ms_memo" value="${escHtml(item["비고"])}" placeholder="자동이체일, 메모 등" /></div>
+  `;
+  openModal(idx !== null ? "예·적금 수정" : "예·적금 추가", html, async () => {
+    const rec = {
+      "구분": document.getElementById("ms_type").value,
+      "금융사": document.getElementById("ms_bank").value.trim(),
+      "상품명": document.getElementById("ms_name").value.trim(),
+      "현재잔액": parseWon(document.getElementById("ms_bal").value),
+      "월납입액": parseWon(document.getElementById("ms_monthly").value),
+      "금리": document.getElementById("ms_rate").value.trim(),
+      "만기일": document.getElementById("ms_mat").value,
+      "비고": document.getElementById("ms_memo").value.trim()
+    };
+    if (idx !== null) ledgerData.savings[idx] = rec;
+    else ledgerData.savings.push(rec);
+    closeModal();
+    await persistAndRender("예·적금 정보가 저장되었습니다.");
+  });
+};
+
+window.deleteSaving = async function(idx) {
+  if (!confirm(`'${ledgerData.savings[idx]["상품명"]}' 항목을 삭제할까요?`)) return;
+  ledgerData.savings.splice(idx, 1);
+  await persistAndRender("삭제되었습니다.");
+};
+
+// 대출 추가/수정/삭제
+window.openEditLoan = function(idx = null) {
+  const item = idx !== null ? ledgerData.loans[idx] : {
+    "금융사": "", "대출명": "", "대출잔액": 0, "한도금액": 0, "금리": "", "만기일": "", "비고": ""
+  };
+  const html = `
+    <div class="form-grid">
+      <div class="field"><label>금융사</label><input type="text" id="ml_bank" value="${escHtml(item["금융사"])}" placeholder="예: 카카오뱅크, 하나은행" required /></div>
+      <div class="field"><label>대출명</label><input type="text" id="ml_name" value="${escHtml(item["대출명"])}" placeholder="예: 마이너스통장, 신용대출" required /></div>
+    </div>
+    <div class="form-grid">
+      <div class="field"><label>대출잔액 (원)</label><input type="text" id="ml_bal" class="comma-input" inputmode="numeric" value="${item["대출잔액"] ? fmtWon(item["대출잔액"]) : ""}" placeholder="예: 30,000,000" required /></div>
+      <div class="field"><label>한도금액 (선택)</label><input type="text" id="ml_limit" class="comma-input" inputmode="numeric" value="${item["한도금액"] ? fmtWon(item["한도금액"]) : ""}" placeholder="예: 66,000,000" /></div>
+    </div>
+    <div class="form-grid">
+      <div class="field"><label>금리</label><input type="text" id="ml_rate" value="${escHtml(item["금리"])}" placeholder="예: 4.8%" /></div>
+      <div class="field"><label>만기일</label><input type="date" id="ml_mat" value="${escHtml(item["만기일"])}" /></div>
+    </div>
+    <div class="field"><label>비고</label><input type="text" id="ml_memo" value="${escHtml(item["비고"])}" placeholder="이자 납입일, 상환 방식 등" /></div>
+  `;
+  openModal(idx !== null ? "대출 수정" : "대출 추가", html, async () => {
+    const rec = {
+      "금융사": document.getElementById("ml_bank").value.trim(),
+      "대출명": document.getElementById("ml_name").value.trim(),
+      "대출잔액": parseWon(document.getElementById("ml_bal").value),
+      "한도금액": parseWon(document.getElementById("ml_limit").value),
+      "금리": document.getElementById("ml_rate").value.trim(),
+      "만기일": document.getElementById("ml_mat").value,
+      "비고": document.getElementById("ml_memo").value.trim()
+    };
+    if (idx !== null) ledgerData.loans[idx] = rec;
+    else ledgerData.loans.push(rec);
+    closeModal();
+    await persistAndRender("대출 정보가 저장되었습니다.");
+  });
+};
+
+window.deleteLoan = async function(idx) {
+  if (!confirm(`'${ledgerData.loans[idx]["대출명"]}' 항목을 삭제할까요?`)) return;
+  ledgerData.loans.splice(idx, 1);
   await persistAndRender("삭제되었습니다.");
 };
 
@@ -1353,7 +1595,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     currentTab = btn.dataset.tab;
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
-    ["ledger", "fixed", "ref", "settings"].forEach(t => {
+    ["ledger", "assets", "fixed", "ref", "settings"].forEach(t => {
       document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== currentTab);
     });
   });
@@ -1388,6 +1630,8 @@ document.getElementById("refCatFilter").addEventListener("change", renderRefTab)
 document.getElementById("refSearch").addEventListener("input", renderRefTab);
 
 // 추가 버튼 & 모달
+document.getElementById("addSavingBtn").addEventListener("click", () => openEditSaving(null));
+document.getElementById("addLoanBtn").addEventListener("click", () => openEditLoan(null));
 document.getElementById("addFixedBtn").addEventListener("click", () => openEditFixed(null));
 document.getElementById("addRefBtn").addEventListener("click", () => openEditRef(null));
 document.getElementById("modalCancelBtn").addEventListener("click", closeModal);
@@ -1425,13 +1669,17 @@ document.getElementById("downloadEncBtn").addEventListener("click", async () => 
   a.click();
 });
 
-// 엑셀 (.xlsx) 3개 시트 다운로드
+// 엑셀 (.xlsx) 5개 시트 다운로드
 document.getElementById("downloadXlsxBtn").addEventListener("click", () => {
   const wb = XLSX.utils.book_new();
   const wsTx = XLSX.utils.json_to_sheet(ledgerData.transactions.length ? ledgerData.transactions : [{ "날짜": "", "구분": "", "항목": "", "내역": "", "금액": 0, "결제수단": "", "비고": "" }]);
+  const wsSav = XLSX.utils.json_to_sheet(ledgerData.savings.length ? ledgerData.savings : [{ "구분": "", "금융사": "", "상품명": "", "현재잔액": 0, "월납입액": 0, "금리": "", "만기일": "", "비고": "" }]);
+  const wsLoan = XLSX.utils.json_to_sheet(ledgerData.loans.length ? ledgerData.loans : [{ "금융사": "", "대출명": "", "대출잔액": 0, "한도금액": 0, "금리": "", "만기일": "", "비고": "" }]);
   const wsFix = XLSX.utils.json_to_sheet(ledgerData.fixed_expenses.length ? ledgerData.fixed_expenses : [{ "항목": "", "금액": 0, "결제일": "", "결제수단": "", "비고": "" }]);
   const wsRef = XLSX.utils.json_to_sheet(ledgerData.special_events.length ? ledgerData.special_events : [{ "월": 1, "일": 1, "구분": "", "내용": "", "예상금액": 0, "비고": "" }]);
   XLSX.utils.book_append_sheet(wb, wsTx, "거래내역");
+  XLSX.utils.book_append_sheet(wb, wsSav, "예적금");
+  XLSX.utils.book_append_sheet(wb, wsLoan, "대출현황");
   XLSX.utils.book_append_sheet(wb, wsFix, "고정지출");
   XLSX.utils.book_append_sheet(wb, wsRef, "지출레퍼런스");
   XLSX.writeFile(wb, `가계부_통합_${todayStr()}.xlsx`);
@@ -1453,6 +1701,16 @@ document.getElementById("restoreBtn").addEventListener("click", async () => {
       if (txSheet) {
         ledgerData.transactions = XLSX.utils.sheet_to_json(txSheet, { defval: "" }).map(r => ({
           ...r, "날짜": String(r["날짜"] || ""), "금액": parseWon(r["금액"])
+        }));
+      }
+      if (wb.Sheets["예적금"]) {
+        ledgerData.savings = XLSX.utils.sheet_to_json(wb.Sheets["예적금"], { defval: "" }).map(r => ({
+          ...r, "현재잔액": parseWon(r["현재잔액"]), "월납입액": parseWon(r["월납입액"])
+        }));
+      }
+      if (wb.Sheets["대출현황"]) {
+        ledgerData.loans = XLSX.utils.sheet_to_json(wb.Sheets["대출현황"], { defval: "" }).map(r => ({
+          ...r, "대출잔액": parseWon(r["대출잔액"]), "한도금액": parseWon(r["한도금액"])
         }));
       }
       if (wb.Sheets["고정지출"]) {
