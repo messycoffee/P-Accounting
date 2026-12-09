@@ -194,6 +194,20 @@
       font-size: 0.85rem;
     }
     .pill b { margin-left: 4px; }
+    .pill.clickable {
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+    }
+    .pill.clickable:hover {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+    .pill.clickable.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
 
     /* PC 2단 레이아웃 */
     .ledger-layout {
@@ -238,6 +252,26 @@
     .badge.정기예금 { background: #dbeafe; color: #1d4ed8; }
     .badge.적금 { background: #d1fae5; color: #047857; }
     .badge.청약\/기타 { background: #f3e8ff; color: #7e22ce; }
+
+    /* 고정지출 · 지출레퍼런스: 위쪽 틀고정 & 아래 리스트만 스크롤 */
+    #tab-fixed .table-wrap {
+      max-height: calc(100vh - 430px);
+      min-height: 240px;
+      overflow-y: auto;
+    }
+    #tab-ref .table-wrap {
+      max-height: calc(100vh - 370px);
+      min-height: 240px;
+      overflow-y: auto;
+    }
+    #tab-fixed thead th,
+    #tab-ref thead th {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: #f8fafc;
+      box-shadow: inset 0 -1px 0 var(--border);
+    }
 
     /* 모바일 거래 카드 */
     .mobile-tx-list { display: none; }
@@ -314,44 +348,6 @@
       .filter-row .search-box { grid-column: 1 / -1; }
       .metrics-grid { grid-template-columns: repeat(2, 1fr); }
     }
-    /* 고정지출 · 지출레퍼런스: 위쪽 틀고정 & 아래 리스트만 스크롤 */
-    #tab-fixed .table-wrap {
-      max-height: calc(100vh - 430px);
-      min-height: 240px;
-      overflow-y: auto;
-    }
-    #tab-ref .table-wrap {
-      max-height: calc(100vh - 370px);
-      min-height: 240px;
-      overflow-y: auto;
-    }
-    #tab-fixed thead th,
-    #tab-ref thead th {
-      position: sticky;
-      top: 0;
-      z-index: 5;
-      background: #f8fafc;
-      box-shadow: inset 0 -1px 0 var(--border);
-    }
-/* 결제수단 필터 버튼 스타일 */
-    .pill.clickable {
-      cursor: pointer;
-      user-select: none;
-      transition: all 0.15s;
-    }
-    .pill.clickable:hover {
-      border-color: var(--primary);
-      background: #eff6ff;
-    }
-    .pill.clickable.active {
-      background: var(--primary);
-      border-color: var(--primary);
-      color: #fff;
-    }
-    window.setMethodFilter = function(method) {
-  selectedMethodFilter = (selectedMethodFilter === method) ? "" : method;
-  renderLedgerTab();
-};
   </style>
 </head>
 <body>
@@ -403,7 +399,7 @@
 
       <!-- 결제수단별 지출 & 항목별 요약 -->
       <div class="card" style="padding:12px 14px;">
-        <div style="font-weight:700; font-size:0.9rem;">💳 <span id="methodTitleMonth"></span> 결제수단별 지출 합계</div>
+        <div style="font-weight:700; font-size:0.9rem;">💳 <span id="methodTitleMonth"></span> 결제수단별 지출 합계 <span class="caption" style="font-weight:400;">(클릭하면 아래 거래내역 필터링)</span></div>
         <div id="methodPills" class="method-pills"></div>
         <div id="catSummary" class="caption" style="margin-top:8px;"></div>
       </div>
@@ -695,7 +691,7 @@
 // =========================================================
 // 🔑 1. Supabase 연결 설정 (기존에 쓰시던 값 2개만 붙여넣으세요)
 // =========================================================
-const SUPABASE_URL = "https://kiveepkalpiqfjbvprbt.supabase.co"
+const SUPABASE_URL = "https://kiveepkalpiqfjbvprbt.supabase.co";   // 예: "https://xxxxx.supabase.co"
 const SUPABASE_KEY = "sb_publishable_5HvgWIAP_rw3Ftn2c0Z17g_5tgRsRkL";   // Publishable 또는 anon 키
 
 // =========================================================
@@ -708,7 +704,7 @@ const SAVING_TYPES = ["정기예금", "적금", "청약/기타"];
 let currentPassword = "";
 let ledgerData = null;
 let selectedMonth = "";
-let selectedMethodFilter = ""; // 
+let selectedMethodFilter = "";
 let currentTab = "ledger";
 let modalSubmitHandler = null;
 
@@ -1000,6 +996,11 @@ function renderInputSelects() {
   }
 }
 
+window.setMethodFilter = function(method) {
+  selectedMethodFilter = (selectedMethodFilter === method) ? "" : method;
+  renderLedgerTab();
+};
+
 function renderLedgerTab() {
   const allTx = ledgerData.transactions;
   const filtered = selectedMonth === "전체"
@@ -1079,7 +1080,7 @@ function renderLedgerTab() {
     ${accCards}
   `;
 
- // 결제수단별 지출 합계 (클릭 시 아래 거래내역 필터링)
+  // 결제수단별 지출 합계 (클릭 시 아래 거래내역 필터링)
   document.getElementById("methodTitleMonth").textContent = selectedMonth;
   const resetPill = `<div class="pill clickable ${selectedMethodFilter === "" ? "active" : ""}" onclick="setMethodFilter('')">🔄 전체 보기</div>`;
   const methodBtns = Object.entries(methodTotals)
@@ -1621,6 +1622,7 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
 document.getElementById("logoutBtn").addEventListener("click", () => {
   currentPassword = "";
   ledgerData = null;
+  selectedMethodFilter = "";
   document.getElementById("appView").classList.add("hidden");
   document.getElementById("loginView").classList.remove("hidden");
 });
