@@ -333,6 +333,21 @@
       background: #f8fafc;
       box-shadow: inset 0 -1px 0 var(--border);
     }
+/* 결제수단 필터 버튼 스타일 */
+    .pill.clickable {
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+    }
+    .pill.clickable:hover {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+    .pill.clickable.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
   </style>
 </head>
 <body>
@@ -689,6 +704,7 @@ const SAVING_TYPES = ["정기예금", "적금", "청약/기타"];
 let currentPassword = "";
 let ledgerData = null;
 let selectedMonth = "";
+let selectedMethodFilter = ""; // 
 let currentTab = "ledger";
 let modalSubmitHandler = null;
 
@@ -1059,10 +1075,16 @@ function renderLedgerTab() {
     ${accCards}
   `;
 
-  // 결제수단별 지출 합계
+ // 결제수단별 지출 합계 (클릭 시 아래 거래내역 필터링)
   document.getElementById("methodTitleMonth").textContent = selectedMonth;
-  document.getElementById("methodPills").innerHTML = Object.entries(methodTotals)
-    .map(([k, v]) => `<div class="pill">${escHtml(k)} <b>${fmtWon(v)}원</b></div>`).join("");
+  const resetPill = `<div class="pill clickable ${selectedMethodFilter === "" ? "active" : ""}" onclick="setMethodFilter('')">🔄 전체 보기</div>`;
+  const methodBtns = Object.entries(methodTotals)
+    .map(([k, v]) => {
+      const isAct = selectedMethodFilter === k ? "active" : "";
+      const safeKey = k.replace(/'/g, "\\'");
+      return `<div class="pill clickable ${isAct}" onclick="setMethodFilter('${safeKey}')">${escHtml(k)} <b>${fmtWon(v)}원</b></div>`;
+    }).join("");
+  document.getElementById("methodPills").innerHTML = resetPill + methodBtns;
 
   // 항목별 요약
   const catText = Object.entries(catMap)
@@ -1070,17 +1092,22 @@ function renderLedgerTab() {
     .map(([k, v]) => `${k} ${fmtWon(v)}원`).join(" · ");
   document.getElementById("catSummary").textContent = catText ? `📌 항목별 지출: ${catText}` : "";
 
-  // 검색 필터 적용
-  const q = document.getElementById("txSearch").value.trim().toLowerCase();
-  const visible = q
-    ? filtered.filter(({ tx }) =>
-        String(tx["내역"] || "").toLowerCase().includes(q) ||
-        String(tx["항목"] || "").toLowerCase().includes(q) ||
-        String(tx["결제수단"] || "").toLowerCase().includes(q) ||
-        String(tx["비고"] || "").toLowerCase().includes(q))
+  // 결제수단 필터 + 검색 필터 적용
+  let visible = selectedMethodFilter
+    ? filtered.filter(({ tx }) => (String(tx["결제수단"] || "").trim() || "미지정") === selectedMethodFilter)
     : filtered;
 
-  document.getElementById("txListTitle").textContent = `${selectedMonth} 거래내역 (${visible.length}건)`;
+  const q = document.getElementById("txSearch").value.trim().toLowerCase();
+  if (q) {
+    visible = visible.filter(({ tx }) =>
+      String(tx["내역"] || "").toLowerCase().includes(q) ||
+      String(tx["항목"] || "").toLowerCase().includes(q) ||
+      String(tx["결제수단"] || "").toLowerCase().includes(q) ||
+      String(tx["비고"] || "").toLowerCase().includes(q));
+  }
+
+  const filterBadge = selectedMethodFilter ? ` · ${selectedMethodFilter}` : "";
+  document.getElementById("txListTitle").textContent = `${selectedMonth} 거래내역${filterBadge} (${visible.length}건)`;
 
   // PC 표
   const tbody = document.getElementById("txTableBody");
